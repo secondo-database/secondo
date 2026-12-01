@@ -1,0 +1,19 @@
+Package: secondo
+Architecture: amd64
+Version: 4.4.0+build9.git20261126.19a8eafb+ubuntu2604
+Priority: optional
+Section: database
+Maintainer: Jan Nidzwetzki <jnidzwetzki@gmx.de>
+Installed-Size: 182501
+Depends: libboost-chrono1.90.0 (>= 1.90.0), libboost-log1.90.0 (>= 1.90.0), libboost-thread1.90.0 (>= 1.90.0), libc6 (>= 2.38), libdb5.3++t64, libgcc-s1 (>= 4.2), libgmp10 (>= 2:6.3.0+dfsg), libgsl28 (>= 2.8+dfsg), libjpeg8 (>= 8c), libquadmath0 (>= 4.6), libreadline8t64 (>= 6.0), librecode3 (>= 3.7), libstdc++6 (>= 14), libswipl9t64, libxml2-16 (>= 2.14.1), db5.3-util, default-jre | default-jdk, swi-prolog, swi-prolog-nox, swi-prolog-java, rsync
+Filename: ./secondo_4.4.0+build9.git20261126.19a8eafb+ubuntu2604_amd64.deb
+Size: 50842858
+MD5sum: ff201d246329117f4c5e2444013d4744
+SHA1: 9ba37c35839aa6de708c42102218a022b4861867
+SHA256: 04473d16b803844cd1683f837083adf4d9688ca0c6828d1fc305b02905eed652
+SHA512: 9f099453fe07f25bd17c0b738f2a9fb7759c3742161edfe36f810a412f7e778d0eb4ed82453fbd352c2da129afafd2598b64a8e30a1e2fe8a0f71ee83460af1e
+Homepage: https://secondo-database.github.io/
+Description: The secondo database
+ Designed at the FernUniversitaet in Hagen, Secondo is a platform for
+ implementing and experimenting with various kinds of data models.
+
