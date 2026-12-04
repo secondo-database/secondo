@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import DeckGL, { type DeckGLRef } from "@deck.gl/react";
 import {
   COORDINATE_SYSTEM,
+  LinearInterpolator,
   MapView as DeckMapView,
   OrthographicView,
   WebMercatorViewport,
@@ -46,6 +47,7 @@ import {
   type Projection,
 } from "./projection";
 import { useDraw } from "./draw/useDraw";
+import { useBoxZoom, type PixelBox } from "./useBoxZoom";
 import type { Shape, ShapeType } from "./draw/secondoValue";
 import { BASEMAPS, loadBasemap, saveBasemap, type BasemapId } from "./basemaps";
 
@@ -428,6 +430,11 @@ export function MapView({
   // data's own before anything is stored, so a region drawn over OSM is saved
   // in the same BBBike units as the data it is meant to query.
   const deckRef = useRef<DeckGLRef>(null);
+  // The map is deck's canvas and, in geographic mode, the basemap under it --
+  // both inside the canvas's parent. The controls are siblings.
+  const isMapTarget = (target: Element) =>
+    !!deckRef.current?.deck?.getCanvas()?.parentElement?.contains(target);
+  const wrapRef = useRef<HTMLDivElement>(null);
   // The draw tools stay folded behind one button until asked for, and fold
   // away again once a shape is finished -- they are occasional, the map is not.
   const [drawOpen, setDrawOpen] = useState(false);
@@ -437,11 +444,9 @@ export function MapView({
       onDrawn?.({ type, coords: coords.map((c) => unprojectPoint(c, projection)) });
     },
     (clientX, clientY, target) => {
-      // The map is deck's canvas and, in geographic mode, the basemap under
-      // it -- both inside the canvas's parent. The controls are siblings.
       const deck = deckRef.current?.deck;
       const canvas = deck?.getCanvas();
-      if (!deck || !canvas?.parentElement?.contains(target)) return null;
+      if (!deck || !canvas || !isMapTarget(target)) return null;
       const r = canvas.getBoundingClientRect();
       const c = deck.getViewports()[0]?.unproject([clientX - r.left, clientY - r.top]);
       return c && Number.isFinite(c[0]) ? [c[0], c[1]] : null;
@@ -545,9 +550,58 @@ export function MapView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus?.nonce]);
 
+  // Once deck has handed a Cartesian view state back -- after any pan or
+  // wheel -- it carries a zoom per axis, `zoomX`/`zoomY`, and deck's
+  // orthographic controller then ignores `zoom` altogether. Setting a zoom
+  // therefore has to drop them, or the buttons below change nothing on screen.
+  const withZoom = (vs: VState, zoom: number): VState => {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { zoomX, zoomY, ...rest } = vs;
+    return { ...rest, zoom };
+  };
   const zoomBy = (delta: number) =>
-    setViewState((vs: VState) => ({ ...vs, zoom: (vs.zoom ?? 0) + delta }));
+    setViewState((vs: VState) => withZoom(vs, (vs.zoom ?? 0) + delta));
   const recenter = () => setViewState(fit);
+
+  // Zoom so the dragged box fills the map. The box is in screen pixels, so this
+  // is the same for both views: its middle becomes the centre, and the zoom
+  // grows by however many times the box fits into the canvas along its tighter
+  // axis -- 2^zoom is the scale in OrthographicView and Web Mercator alike, and
+  // the middle of a box on screen is the middle of it in Mercator space too.
+  const zoomToBox = (b: PixelBox) => {
+    const deck = deckRef.current?.deck;
+    const canvas = deck?.getCanvas();
+    const vp = deck?.getViewports()[0];
+    if (!canvas || !vp) return;
+    const r = canvas.getBoundingClientRect();
+    const c = vp.unproject([(b.x0 + b.x1) / 2 - r.left, (b.y0 + b.y1) / 2 - r.top]);
+    if (!c || !Number.isFinite(c[0]) || !Number.isFinite(c[1])) return;
+    const scale = Math.min(
+      r.width / Math.abs(b.x1 - b.x0),
+      r.height / Math.abs(b.y1 - b.y0)
+    );
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    setViewState((vs: VState) => {
+      const zoom = (vs.zoom ?? 0) + Math.log2(scale);
+      return geographic
+        ? {
+            ...vs,
+            longitude: c[0],
+            latitude: c[1],
+            // Where fitting stops too; the basemaps have nothing finer.
+            zoom: Math.min(zoom, 18),
+            transitionDuration: reduced ? 0 : 300,
+            transitionInterpolator: new LinearInterpolator(["longitude", "latitude", "zoom"]),
+          }
+        : {
+            ...withZoom(vs, zoom),
+            target: [c[0], c[1], 0],
+            transitionDuration: reduced ? 0 : 300,
+            transitionInterpolator: new LinearInterpolator(["target", "zoom"]),
+          };
+    });
+  };
+  const box = useBoxZoom(zoomToBox, isMapTarget, !draw.mode);
   const coordinateSystem = geographic
     ? COORDINATE_SYSTEM.LNGLAT
     : COORDINATE_SYSTEM.CARTESIAN;
@@ -1090,6 +1144,7 @@ export function MapView({
     // The mode is already visible in the projection dropdown; expose it here as
     // state (not a second label) so tests can assert it.
     <div
+      ref={wrapRef}
       className="mapview"
       data-projection={projection}
       data-geographic={geographic ? "true" : "false"}
@@ -1098,7 +1153,19 @@ export function MapView({
       data-symbolic-labels={symbolicTexts.join("|")}
       data-draw-mode={draw.mode ?? ""}
       data-draw-vertices={draw.vertexCount}
+      data-box-zoom={box.active ? "true" : ""}
+      data-zoom={zoomLevel.toFixed(3)}
       {...draw.handlers}
+      onPointerDownCapture={box.handlers.onPointerDownCapture}
+      onPointerMove={(e) => {
+        box.handlers.onPointerMove(e);
+        draw.handlers.onPointerMove(e);
+      }}
+      onPointerUp={(e) => {
+        box.handlers.onPointerUp(e);
+        draw.handlers.onPointerUp(e);
+      }}
+      onPointerCancel={box.handlers.onPointerCancel}
     >
       <DeckGL
         ref={deckRef}
@@ -1107,11 +1174,15 @@ export function MapView({
         onViewStateChange={(e: { viewState: VState }) => setViewState(e.viewState)}
         // While drawing, a double-click finishes the shape instead of zooming,
         // and a rectangle's drag spans it instead of panning.
-        controller={
-          draw.mode
-            ? { doubleClickZoom: false, dragPan: draw.mode !== "rect" }
-            : true
-        }
+        //
+        // Never rotate or tilt: this is a 2D data viewer, and deck's map
+        // controller would otherwise turn Shift+drag -- the box zoom gesture --
+        // into a rotation whenever a press slips past the box zoom.
+        controller={{
+          dragRotate: false,
+          touchRotate: false,
+          ...(draw.mode && { doubleClickZoom: false, dragPan: draw.mode !== "rect" }),
+        }}
         // deck's default resting cursor is `grab` -- an open hand, whose hot
         // spot is its middle and which covers the very feature being aimed at.
         // A plain arrow has a crisp tip, so a small point or a thin line can
@@ -1121,7 +1192,7 @@ export function MapView({
         // canvas whether there is anything under it or not. Dragging keeps
         // `grabbing`, which is what panning looks like everywhere else.
         getCursor={({ isDragging, isHovering }) =>
-          draw.mode
+          draw.mode || box.active
             ? "crosshair"
             : isDragging
               ? "grabbing"
@@ -1200,6 +1271,26 @@ export function MapView({
           </div>
         )}
       </div>
+      {box.box && wrapRef.current && (() => {
+        const w = wrapRef.current.getBoundingClientRect();
+        const b = box.box;
+        return (
+          <div
+            className="zoom-box"
+            style={{
+              left: Math.min(b.x0, b.x1) - w.left,
+              top: Math.min(b.y0, b.y1) - w.top,
+              width: Math.abs(b.x1 - b.x0),
+              height: Math.abs(b.y1 - b.y0),
+            }}
+          />
+        );
+      })()}
+      {box.active && !draw.mode && (
+        <div className="draw-hint" role="status">
+          <span>Drag a box to zoom in · Esc cancels</span>
+        </div>
+      )}
       {draw.mode && (
         <div className="draw-hint" role="status">
           <span>{draw.hint}</span>
@@ -1242,6 +1333,22 @@ export function MapView({
           −
         </button>
         <button
+          className={"zoom-box-toggle" + (box.active ? " active" : "")}
+          onClick={() => {
+            // One plain-drag mode at a time: leave drawing for box zoom.
+            if (!box.active) {
+              draw.cancel();
+              setDrawOpen(false);
+            }
+            box.toggle();
+          }}
+          title="Zoom to a box (Shift+drag)"
+          aria-label="Zoom to a box"
+          aria-pressed={box.active}
+        >
+          ⬚
+        </button>
+        <button
           onClick={recenter}
           title="Fit to data"
           aria-label="Fit the view to the data"
@@ -1256,6 +1363,7 @@ export function MapView({
             className={"draw-toggle" + (drawOpen ? " active" : "")}
             onClick={() => {
               if (drawOpen) draw.cancel();
+              else box.cancel();
               setDrawOpen(!drawOpen);
             }}
             title={drawOpen ? "Close the draw tools" : "Draw a query shape"}

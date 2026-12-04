@@ -3192,7 +3192,8 @@ pre.plan {
 }
 
 .draw-ctl button.active,
-.zoom-ctl .draw-toggle.active {
+.zoom-ctl .draw-toggle.active,
+.zoom-ctl .zoom-box-toggle.active {
   background: var(--accent);
   border-color: var(--accent);
   color: #fff;
@@ -3247,4 +3248,16 @@ pre.plan {
   margin-top: 0.3rem;
   word-break: break-all;
   white-space: pre-wrap;
+}
+
+/* The box being dragged to zoom into. Screen-aligned and drawn over the map
+   (not by deck), dashed and bright so it reads on the dark Cartesian canvas
+   and a light basemap alike. Never in the way of the pointer. */
+.zoom-box {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  border: 2px dashed var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-radius: 2px;
 }
