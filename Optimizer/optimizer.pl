@@ -3303,7 +3303,8 @@ indexselect(arg(N), pr(Pred, _)) =>
     ; hasIndex(rel(Name,_),attr(AttrName,Arg,AttrCase),DCindex,rtree8)
   ),
   dcName2externalName(DCindex,IndexName).
-
+  
+  
 % exploit commutativity of operators (additional cases)
 indexselect(arg(N), pr(Pred, Rel)) => X :-
   Pred =.. [OP, Y, attr(AttrName, Arg, Case)],
@@ -3318,6 +3319,32 @@ indexselect(arg(N), pr(Pred, Rel)) => X :-
   ),
   Pred2 =.. [OP, attr(AttrName, Arg, Case), Y],
   indexselect(arg(N), pr(Pred2, Rel)) => X.
+  
+% Predicate is: bbox of attribute intersects with a rectangle - no need for bounding boxes
+% and filtering
+
+indexselect(arg(N), pr(Pred, _)) =>
+  windowintersects(dbindexobject(IndexName), rel(Name, *), Y)   
+  :-
+  (  Pred =.. [intersects, bbox(attr(AttrName, Arg, AttrCase)), Y]
+   ; Pred =.. [intersects, Y, bbox(attr(AttrName, Arg, AttrCase))] ),
+  Y = dbobject(Z),
+  isRectangle(Z),
+  argument(N, rel(Name, *)),
+  hasIndex(rel(Name,_),attr(AttrName,Arg,AttrCase),DCindex,rtree),
+  dcName2externalName(DCindex,IndexName).
+
+
+indexselect(arg(N), pr(Pred, _)) =>
+  rename(windowintersects(dbindexobject(IndexName), rel(Name, *), Y), RelAlias) 
+  :-
+  (  Pred =.. [intersects, bbox(attr(AttrName, Arg, AttrCase)), Y]
+   ; Pred =.. [intersects, Y, bbox(attr(AttrName, Arg, AttrCase))] ),
+  Y = dbobject(Z),
+  isRectangle(Z),
+  argument(N, rel(Name, RelAlias)), RelAlias \= *,
+  hasIndex(rel(Name,_),attr(AttrName,Arg,AttrCase),DCindex,rtree),
+  dcName2externalName(DCindex,IndexName).
 
 
 /*

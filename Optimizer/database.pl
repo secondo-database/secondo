@@ -5443,6 +5443,14 @@ drop_relation(DCrel) :-
     throw(error_SQL(database_drop_relation(DCrel)::unknownRelation::ErrMsg)),
     !, fail.
 
+
+% 24.11.2026 RHG
+
+isRectangle(A) :-
+  secondoCatalogInfo(A, _, _ , [rect]).
+
+
+
 /*
 
 ---- insert_into_relation(+DCrelName, +TupleList)
