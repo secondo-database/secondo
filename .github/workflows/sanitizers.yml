@@ -16,6 +16,9 @@ on:
         required: false
         default: '6'
 
+permissions:
+  contents: read
+
 jobs:
   # --------------------------------------------------------------------------
   # "make SECONDO_ASAN=1 SECONDO_UBSAN=1" (see makefile.env) instruments the
@@ -51,10 +54,12 @@ jobs:
         suppressions=${{ github.workspace }}/CM-Scripts/lsan.supp
     steps:
       - name: Checkout repo
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup ccache
-        uses: hendrikmuhs/ccache-action@v1.2.28
+        uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
         with:
           # Its own key: -fsanitize=address,undefined changes every command
           # line, so these objects would never hit the build-linux cache and
@@ -146,12 +151,14 @@ jobs:
       # is instrumented here, and 25 of them together are slow enough that the
       # clients time out waiting for a greeting.
       - name: Test SECONDO
+        env:
+          SECONDO_SKIP_OPTIMIZER_TESTS: 'true'
+          SECONDO_CS_TEST_CLIENTS: ${{ inputs.cs_clients }}
+          SECONDO_CS_TEST_SQL_CLIENTS: ${{ inputs.cs_clients }}
+          TEST_TIMEOUT: ${{ inputs.test_timeout }}
         run: |
           cd CM-Scripts/
-          SECONDO_SKIP_OPTIMIZER_TESTS=true \
-          SECONDO_CS_TEST_CLIENTS=${{ inputs.cs_clients }} \
-          SECONDO_CS_TEST_SQL_CLIENTS=${{ inputs.cs_clients }} \
-            ./run-tests.sh -tty /tmp/secondotest-asan ${{ inputs.test_timeout }}
+          ./run-tests.sh -tty /tmp/secondotest-asan "$TEST_TIMEOUT"
 
       # run-tests.sh names the cause of each failure and prints the finding
       # ahead of the log, but the logs themselves stay on the runner.

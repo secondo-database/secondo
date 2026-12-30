@@ -16,6 +16,9 @@ on:
     # Rebuild and publish the packages monthly, at 03:00 UTC on the 1st.
     - cron: '0 3 1 * *'
 
+permissions:
+  contents: read
+
 jobs:
   build:
     strategy:
@@ -25,7 +28,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout repo
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # Not run under sudo: the script only uses sudo where it needs root (to
       # install the build dependencies). Under "sudo -E" the environment below
@@ -47,7 +52,7 @@ jobs:
           OS: ${{ matrix.os }}
 
       - name: Upload the packages
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: debs-${{ matrix.os }}
           path: packaging/debian/out/*
@@ -60,10 +65,13 @@ jobs:
       contents: write     # to push the gh-pages branch
     steps:
       - name: Checkout repo
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The last step pushes the gh-pages branch with these credentials.
+          persist-credentials: true
 
       - name: Download the packages
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: packages
           pattern: 'debs-*'
