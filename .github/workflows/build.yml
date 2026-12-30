@@ -569,9 +569,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macos-15-intel = Intel (x86_64, /usr/local); macos-26 / macos-27 =
-        # Apple Silicon (arm64, /opt/homebrew).
-        os: ['macos-15-intel', 'macos-26', 'xcode-27' ]
+        # Apple Silicon only. Intel was dropped: Homebrew no longer ships
+        # x86_64 bottles.
+        os: ['macos-26', 'xcode-27' ]
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout repo
